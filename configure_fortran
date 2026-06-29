@@ -6,6 +6,7 @@
 #
 NAME1=bfbs
 NAME2=mpfr_mod
+NAME3=mpfr_c_wrap
 #
 OP_FILE_NAME=Makefile
 COMPILER="gfortran"
@@ -15,7 +16,9 @@ RELEASE_LNK_OPTIONS="-static -lmpfr -lgmp"
 TRGT=${NAME1}_fortran
 SRC1=${NAME1}.f90
 SRC2=${NAME2}.f90
+SRC3=${NAME3}.c
 OBJ2=${NAME2}.o
+OBJ3=${NAME3}.o
 #
 # Determine generic OS name, e.g. 'darwin'
 OS_FAMILY="${OSTYPE%[0-9][0-9]}"
@@ -28,12 +31,16 @@ if [[ "$OS_FAMILY" == "darwin" ]]; then
     RELEASE_LNK_OPTIONS=$LNK_OPTIONS
 fi
 #
-echo "$TRGT: $SRC1 $OBJ2" > $OP_FILE_NAME
+echo "$TRGT: $SRC1 $OBJ2 $OBJ3" > $OP_FILE_NAME
 echo -e "\t$COMPILER $OPTIONS "'$^'" $LNK_OPTIONS -o "'$@' >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
 echo "$OBJ2: $SRC2" >> $OP_FILE_NAME
 echo -e "\t$COMPILER $OPTIONS -c $SRC2" >> $OP_FILE_NAME
+echo "" >> $OP_FILE_NAME
+#
+echo "$OBJ3: $SRC3" >> $OP_FILE_NAME
+echo -e "\tcc -I /opt/homebrew/include/ -c $SRC3 -o $OBJ3" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
 echo "check: $TRGT" >> $OP_FILE_NAME
@@ -45,7 +52,7 @@ echo -e "\tcd test; ./chk_fortran" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
 echo "clean:" >> $OP_FILE_NAME
-echo -e "\trm -f $TRGT $OBJ2" >> $OP_FILE_NAME
+echo -e "\trm -f $TRGT $OBJ2 $OBJ3" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
 echo "static: clean" >> $OP_FILE_NAME

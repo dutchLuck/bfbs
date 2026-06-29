@@ -1,7 +1,7 @@
 !
 ! B F B S . F 9 0
 !
-! bfbs.f90 last edited on Sun Mar 22 21:34:17 2026 as 0.0.2
+! bfbs.f90 last edited on Thu Jun 25 23:32:45 2026 as 0.0.3
 !
 ! This code reads a CSV file containing rows of comma separated
 ! data and provides summary stats for each column of numbers.
@@ -9,12 +9,19 @@
 ! arbitrary precision arithmetic routines to ensure the summary
 ! stats can be of sufficient accuracy for any given user.
 !
-! The code can be compiled by gfortran, on a linux system
+! The code can be compiled by gfortran and c, on a linux system
 ! with gmp and mpfr installed, as shown below; -
-! gfortran -Wall -std=f2008 -O2 mpfr_mod.f90 bfbs.f90 -lmpfr -lgmp -o bfbs_fortran
+! cc -Wall -c mpfr_c_wrap.c -o mpfr_c_wrap.o
+! gfortran -Wall -std=f2008 -O2 mpfr_mod.f90 bfbs.f90 mpfr_c_wrap.o -lmpfr -lgmp -o bfbs_fortran
 !
-! The code can be run on linux; -
-! ./bfbs_fortran data.csv
+!! The code can be compiled by gfortran and c, on a macOS system
+! with gmp and mpfr installed via homebrew, as shown below; -
+! cc -Wall -I /opt/homebrew/include -c mpfr_c_wrap.c -o mpfr_c_wrap.o
+! gfortran -Wall -std=f2008 -O2 -I /opt/homebrew/include/ mpfr_mod.f90 \
+! bfbs.f90 mpfr_c_wrap.o -L /opt/homebrew/lib/ -lmpfr -lgmp -o bfbs_fortran
+!
+! The code can be run on both linux and macOS with; -
+!  ./bfbs_fortran data.csv
 !
 ! The output from the above command for the following
 ! data.csv file is; -
@@ -26,8 +33,8 @@
 ! 7.0, 8.0, 9.0
 !
 ! $ ./bfbs_fortran data.csv 
-! bfbs version 0.0.1
-! Fortran compiler: GCC version 11.4.0
+! bfbs version 0.0.3
+! Fortran compiler: GCC version 15.2.0
 ! Using  256 bits of calculation precision and  64 digits output precision.
 ! Column 1: 
 !   count  : 3
@@ -62,7 +69,8 @@
 ! bfbs (fortran executable) time taken:  0.001 [sec]
 !
 
-!
+! 0.0.3 Now runs on macOS as well as linux, but code no longer is all
+!       fortran as a c shim is required.
 ! 0.0.2 Added short form command line options and changed long form
 !       --prec to --precision and --digits to --print_digits to have
 !       uniformity across compiled versions of bfbs. Now checks for
@@ -76,7 +84,7 @@ program bfbs
   use mpfr_mod
   implicit none
 
-  character(len=*), parameter :: version = "0.0.2"
+  character(len=*), parameter :: version = "0.0.3"
 
   integer :: i,j,ncols,nrows,prec_bits,digits,argc,arg_idx,ios,k_row_no
   real :: start_time, finish_time

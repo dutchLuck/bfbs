@@ -55,11 +55,12 @@ The Fortran version of bfbs, like the C++ version, uses the
 <a href="https://gmplib.org/">GMP</a> (multiple-precision arithmetic) library code to provide
 the basis of all the calculations. This program compiles on Ubuntu 22.04 LTS Linux after
 the MPFR and GMP dev libraries and the gfortran compiler are installed using the apt package
-manager. It outputs minimum, median, maximum and range in addition to sum, mean, sample variance
-(s²) & sample standard deviation (s). The current version of fortran bfbs only handles a
-single CSV file at a time. It currently compiles ok on a Mac, but crashes when run. The results
-are produced without any noticeable delay. This fortran version of bfbs took a lot of interaction
-over a number of days to get a working version from free A.I.
+manager. It also compiles on MacOS after mpfr and gmp libraries are installed with the homebrew
+package manager. It outputs minimum, median, maximum and range in addition to sum, mean, sample
+variance (s²) & sample standard deviation (s). The current version of fortran bfbs only handles a
+single CSV file at a time, and isn't all fortran source anymore as it incorporates a c language
+wrapper source file. The results are produced without any noticeable delay. This fortran version
+of bfbs took a lot of interaction over a number of days to get a working version from free A.I.
 ## bfbs.go
 The golang version of bfbs uses the
 <a href="https://pkg.go.dev/math/big">math/big</a> package and builds and runs without trouble

@@ -10,88 +10,84 @@ module mpfr_mod
 
   integer(c_int), parameter :: RND = 0   ! MPFR_RNDN
 
-  type, bind(C) :: mpfr_t
-     integer(c_long) :: limbs(4)
-  end type mpfr_t
-
   type :: mpfr_real
-     type(mpfr_t) :: v
+     type(c_ptr) :: v = c_null_ptr
   end type mpfr_real
 
   interface
-     subroutine c_mpfr_init2(x, prec) bind(C,name="mpfr_init2")
-       import :: mpfr_t, c_long
-       type(mpfr_t), intent(out) :: x
+     function c_mpfr_create(prec) bind(C,name="mpfr_create")
+       import :: c_ptr, c_long
+       type(c_ptr) :: c_mpfr_create
        integer(c_long), value :: prec
-     end subroutine
+     end function
 
-     subroutine c_mpfr_clear(x) bind(C,name="mpfr_clear")
-       import :: mpfr_t
-       type(mpfr_t), intent(inout) :: x
+     subroutine c_mpfr_destroy(x) bind(C,name="mpfr_destroy")
+       import :: c_ptr
+       type(c_ptr), value :: x
      end subroutine
 
      integer(c_int) function c_mpfr_set_str(x,s,base,rnd) &
-       bind(C,name="mpfr_set_str")
-       import :: mpfr_t, c_char, c_int
-       type(mpfr_t), intent(inout) :: x
+       bind(C,name="mpfr_set_str_c")
+       import :: c_ptr, c_char, c_int
+       type(c_ptr), value :: x
        character(c_char), dimension(*) :: s
        integer(c_int), value :: base, rnd
      end function
 
-     subroutine c_mpfr_set(z,x,rnd) bind(C,name="mpfr_set")
-       import :: mpfr_t, c_int
-       type(mpfr_t), intent(inout) :: z
-       type(mpfr_t), intent(in) :: x
+     subroutine c_mpfr_set(z,x,rnd) bind(C,name="mpfr_set_c")
+       import :: c_ptr, c_int
+       type(c_ptr), value :: z
+       type(c_ptr), value :: x
        integer(c_int), value :: rnd
      end subroutine
 
-     subroutine c_mpfr_add(z,x,y,rnd) bind(C,name="mpfr_add")
-       import :: mpfr_t, c_int
-       type(mpfr_t), intent(inout) :: z
-       type(mpfr_t), intent(in) :: x,y
+     subroutine c_mpfr_add(z,x,y,rnd) bind(C,name="mpfr_add_c")
+       import :: c_ptr, c_int
+       type(c_ptr), value :: z
+       type(c_ptr), value :: x,y
        integer(c_int), value :: rnd
      end subroutine
 
-     subroutine c_mpfr_sub(z,x,y,rnd) bind(C,name="mpfr_sub")
-       import :: mpfr_t, c_int
-       type(mpfr_t), intent(inout) :: z
-       type(mpfr_t), intent(in) :: x,y
+     subroutine c_mpfr_sub(z,x,y,rnd) bind(C,name="mpfr_sub_c")
+       import :: c_ptr, c_int
+       type(c_ptr), value :: z
+       type(c_ptr), value :: x,y
        integer(c_int), value :: rnd
      end subroutine
 
-     subroutine c_mpfr_mul(z,x,y,rnd) bind(C,name="mpfr_mul")
-       import :: mpfr_t, c_int
-       type(mpfr_t), intent(inout) :: z
-       type(mpfr_t), intent(in) :: x,y
+     subroutine c_mpfr_mul(z,x,y,rnd) bind(C,name="mpfr_mul_c")
+       import :: c_ptr, c_int
+       type(c_ptr), value :: z
+       type(c_ptr), value :: x,y
        integer(c_int), value :: rnd
      end subroutine
 
-     subroutine c_mpfr_div(z,x,y,rnd) bind(C,name="mpfr_div")
-       import :: mpfr_t, c_int
-       type(mpfr_t), intent(inout) :: z
-       type(mpfr_t), intent(in) :: x,y
+     subroutine c_mpfr_div(z,x,y,rnd) bind(C,name="mpfr_div_c")
+       import :: c_ptr, c_int
+       type(c_ptr), value :: z
+       type(c_ptr), value :: x,y
        integer(c_int), value :: rnd
      end subroutine
 
-     subroutine c_mpfr_sqrt(z,x,rnd) bind(C,name="mpfr_sqrt")
-       import :: mpfr_t, c_int
-       type(mpfr_t), intent(inout) :: z
-       type(mpfr_t), intent(in) :: x
+     subroutine c_mpfr_sqrt(z,x,rnd) bind(C,name="mpfr_sqrt_c")
+       import :: c_ptr, c_int
+       type(c_ptr), value :: z
+       type(c_ptr), value :: x
        integer(c_int), value :: rnd
      end subroutine
 
-     integer(c_int) function c_mpfr_cmp(x,y) bind(C,name="mpfr_cmp")
-       import :: mpfr_t, c_int
-       type(mpfr_t), intent(in) :: x,y
+     integer(c_int) function c_mpfr_cmp(x,y) bind(C,name="mpfr_cmp_c")
+       import :: c_ptr, c_int
+       type(c_ptr), value :: x,y
      end function
 
      integer(c_int) function c_mpfr_snprintf(buf,n,fmt,x) &
-       bind(C,name="mpfr_snprintf")
-       import :: mpfr_t, c_char, c_size_t, c_int
+       bind(C,name="mpfr_snprintf_c")
+       import :: c_ptr, c_char, c_size_t, c_int
        character(c_char), dimension(*) :: buf
        integer(c_size_t), value :: n
        character(c_char), dimension(*) :: fmt
-       type(mpfr_t), intent(in) :: x
+       type(c_ptr), value :: x
      end function
   end interface
 
@@ -100,12 +96,19 @@ contains
   subroutine mpfr_real_init(r, prec_bits)
     type(mpfr_real), intent(out) :: r
     integer, intent(in) :: prec_bits
-    call c_mpfr_init2(r%v, int(prec_bits, c_long))
+    r%v = c_mpfr_create(int(prec_bits, c_long))
+     if (.not. c_associated(r%v)) then
+       write(*,*) "ERROR: mpfr_create returned NULL pointer"
+       stop 1
+     end if
   end subroutine
 
   subroutine mpfr_real_clear(r)
     type(mpfr_real), intent(inout) :: r
-    call c_mpfr_clear(r%v)
+    if (c_associated(r%v)) then
+       call c_mpfr_destroy(r%v)
+       r%v = c_null_ptr
+    end if
   end subroutine
 
   subroutine mpfr_real_set_str(r, s)
@@ -145,7 +148,7 @@ function mpfr_real_to_string(x, digits) result(s)
   end do
   fmt(n+1) = c_null_char
 
-  ! Call MPFR
+  ! Call MPFR via wrapper
   rc = c_mpfr_snprintf(buf, int(size(buf),c_size_t), fmt, x%v)
 
   ! Clear result

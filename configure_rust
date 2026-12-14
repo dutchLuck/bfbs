@@ -19,11 +19,11 @@ echo -e "\t$COMPILER $OPTIONS $LNK_OPTIONS" >> $OP_FILE_NAME
 echo -e "\trsync -vut target/debug/${NAME1} ./$TRGT" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
-echo "check:" >> $OP_FILE_NAME
+echo "check: $TRGT" >> $OP_FILE_NAME
 echo -e "\tcd test; ./check_rust" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
-echo "chk:" >> $OP_FILE_NAME
+echo "chk: $TRGT" >> $OP_FILE_NAME
 echo -e "\tcd test; ./chk_rust" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #

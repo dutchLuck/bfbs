@@ -5,6 +5,10 @@ Cross-platform benchmark script (macOS / Linux / Windows)
 Resilient: continues even if one step fails.
 """
 
+"""
+0v1 Added swift, tcl, and deno 
+"""
+
 import csv
 import os
 import subprocess
@@ -14,7 +18,8 @@ from datetime import datetime
 
 # --- Paths ---
 SRC_PTH = ".."
-DATA_PTH = os.path.join(SRC_PTH, "test", "data.csv")
+# DATA_PTH = os.path.join(SRC_PTH, "test", "data_strict.csv")
+DATA_PTH = os.path.join(SRC_PTH, "test", "heights.csv")
 
 # --- Output CSV setup ---
 timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
@@ -47,24 +52,19 @@ def invoke_timed_command(label, cmd):
 
 
 # --- Run benchmark steps ---
-invoke_timed_command("bfbs.cpp", [os.path.join(SRC_PTH, "bfbs_cpp"), "--precision", "340", "--digits", "80", DATA_PTH])
-
-invoke_timed_command("bfbs.f90", [os.path.join(SRC_PTH, "bfbs_fortran"), "-prec", "340", "-digits", "80", DATA_PTH])
-
-invoke_timed_command("bfbs.go", [os.path.join(SRC_PTH, "bfbs_go"), "-precision", "340", "-output_digits", "80", DATA_PTH])
-
+invoke_timed_command("bfbs.cpp", [os.path.join(SRC_PTH, "bfbs_cpp"), "-P", "320", "-p", "80", DATA_PTH])
+invoke_timed_command("bfbs.f90", [os.path.join(SRC_PTH, "bfbs_fortran"), "-P", "320", "-p", "80", DATA_PTH])
+invoke_timed_command("bfbs.go", [os.path.join(SRC_PTH, "bfbs_go"), "-precision", "320", "-print_digits", "80", DATA_PTH])
 invoke_timed_command("bfbs.java", ["java", "-classpath", SRC_PTH, "bfbs", "--precision=80", DATA_PTH])
-
-invoke_timed_command("bfbs.jl", ["julia", os.path.join(SRC_PTH, "bfbs.jl"), "-P", "340", "-p", "80", "-R", DATA_PTH])
-
+invoke_timed_command("bfbs.jl", ["julia", os.path.join(SRC_PTH, "bfbs.jl"), "-P", "320", "-p", "80", "-R", DATA_PTH])
 invoke_timed_command("bfbs.pl", ["perl", os.path.join(SRC_PTH, "bfbs.pl"), "--precision", "1", DATA_PTH])
-
 invoke_timed_command("bfbs.py", ["python3", os.path.join(SRC_PTH, "bfbs.py"), "--precision", "80", DATA_PTH])
-
+invoke_timed_command("bfbs.R", ["Rscript", os.path.join(SRC_PTH, "bfbs.R"), "--no-header", "-P", "320", "-p", "80", DATA_PTH])
 invoke_timed_command("bfbs.rb", ["ruby", os.path.join(SRC_PTH, "bfbs.rb"), "-P", "80", DATA_PTH])
-
-invoke_timed_command("bfbs.rs", [os.path.join(SRC_PTH, "bfbs_rust"), "-P", "340", "-p", "80", DATA_PTH])
-
+invoke_timed_command("bfbs.rs", [os.path.join(SRC_PTH, "bfbs_rust"), "-P", "320", "-p", "80", DATA_PTH])
+invoke_timed_command("bfbs.swift", [os.path.join(SRC_PTH, "bfbs_swift"), "-P", "320", "-p", "80", DATA_PTH])
+invoke_timed_command("bfbs.tcl", ["tclsh", os.path.join(SRC_PTH, "bfbs.tcl"), "-P", "320", DATA_PTH])
+invoke_timed_command("bfbs.ts", ["deno", "run", "--allow-read", os.path.join(SRC_PTH, "bfbs.ts"), "-P", "80", DATA_PTH])
 
 # --- Write results to CSV ---
 try:

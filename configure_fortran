@@ -2,7 +2,10 @@
 #
 # C O N F I G U R E _ F O R T R A N
 #
-# configure last edited on Fri Feb 13 09:20:09 2026 
+# configure last edited on Wed Dec 16 12:00:28 2026 
+#
+# 0v1 Added $TRGT to release
+# 0v0 original version
 #
 NAME1=bfbs
 NAME2=mpfr_mod
@@ -55,13 +58,12 @@ echo "clean:" >> $OP_FILE_NAME
 echo -e "\trm -f $TRGT $OBJ2 $OBJ3" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
-echo "static: clean" >> $OP_FILE_NAME
-echo -e "\t$COMPILER $OPTIONS $SRC2 $SRC1 -static $LNK_OPTIONS -o $TRGT" >> $OP_FILE_NAME
+echo "static: clean $OBJ2 $OBJ3" >> $OP_FILE_NAME
+echo -e "\t$COMPILER $OPTIONS $SRC1 $OBJ2 -static $LNK_OPTIONS -o $TRGT" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
 # Release target with optimization and stripped binary
-echo "release: clean" >> $OP_FILE_NAME
-echo -e "\t$COMPILER $OPTIONS $SRC2 $SRC1 $RELEASE_LNK_OPTIONS -o $TRGT" >> $OP_FILE_NAME
+echo "release: clean $TRGT" >> $OP_FILE_NAME
 echo -e "\tstrip $TRGT" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #

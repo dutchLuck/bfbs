@@ -3,7 +3,7 @@
 //
 // Big Float Basic Statistics
 //
-// bfbs.cpp last updated on Sun Mar 29 17:17:46 2026 by O.H. as 0v9
+// bfbs.cpp last updated on Sun Sep 20 20:18:05 2026 by O.H. as 0v9
 //
 
 //
@@ -13,6 +13,9 @@
 //
 // On Ubuntu make sure the library code is installed with; -
 //  sudo apt install libgmp-dev libmpfr-dev
+// On Fedora 44 Scientific Lab only the mpfr development library
+// needs to be installed and it is installed with; -
+//  sudo dnf install mpfr-devel
 // On MacOS one method to provide the library code is with homebrew; -
 //  brew install gmp
 //  brew install mpfr

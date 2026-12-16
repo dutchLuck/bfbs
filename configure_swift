@@ -2,7 +2,10 @@
 #
 # C O N F I G U R E _ S W I F T
 #
-# configure last edited on Sun Apr  5 17:05:41 2026 
+# configure last edited on Wed Dec 16 10:33:59 2026 
+#
+# 0v1 Added -fPIE to suit linux version
+# 0v0 Original version
 #
 NAME1=bfbs
 NAME2=MPFRFloat
@@ -37,7 +40,7 @@ echo -e "\t$COMPILER $OPTIONS "'$^'" $LNK_OPTIONS -o "'$@' >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
 echo "$DIR3/${OBJ3}: $DIR3/${SRC3} $DIR3/${HDR3}" >> $OP_FILE_NAME
-echo -e "\tcd $DIR3; cc -c ${SRC3} -o ${OBJ3}" >> $OP_FILE_NAME
+echo -e "\tcd $DIR3; cc -c ${SRC3} -fPIE -o ${OBJ3}" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #
 echo "check: $TRGT" >> $OP_FILE_NAME

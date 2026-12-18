@@ -1,7 +1,7 @@
 !
 ! B F B S . F 9 0
 !
-! bfbs.f90 last edited on Thu Jun 25 23:32:45 2026 as 0.0.3
+! bfbs.f90 last edited on Fri Dec 18 22:28:16 2026 as 0.0.4
 !
 ! This code reads a CSV file containing rows of comma separated
 ! data and provides summary stats for each column of numbers.
@@ -69,6 +69,7 @@
 ! bfbs (fortran executable) time taken:  0.001 [sec]
 !
 
+! 0.0.4 Added output of Population Variance and Standard Deviation
 ! 0.0.3 Now runs on macOS as well as linux, but code no longer is all
 !       fortran as a c shim is required.
 ! 0.0.2 Added short form command line options and changed long form
@@ -84,9 +85,9 @@ program bfbs
   use mpfr_mod
   implicit none
 
-  character(len=*), parameter :: version = "0.0.3"
+  character(len=*), parameter :: version = "0.0.4"
 
-  integer :: i,j,ncols,nrows,prec_bits,digits,argc,arg_idx,ios,k_row_no
+  integer :: i,j,ncols,nrows,prec_bits,dec_prec,digits,argc,arg_idx,ios,k_row_no
   real :: start_time, finish_time
   character(len=512) :: line, fname
   logical :: has_header, debug_output, help_output, quiet_output, file_exists
@@ -94,7 +95,7 @@ program bfbs
   character(len=128), allocatable :: fields(:)     ! N.B. can't handle CSV file numbers of more than 128 digits
 
   type(mpfr_real), allocatable :: data(:,:)
-  type(mpfr_real) :: minv, mean, median, maxv, range, sum, var, std
+  type(mpfr_real) :: minv, mean, median, maxv, range, sum, sumxsum, var, std, pop_v, pop_s
   type(mpfr_real) :: denom, tmp, tmp_n
   type(mpfr_real), allocatable :: colvals(:)
   character(len=128) :: col_label
@@ -174,16 +175,18 @@ program bfbs
   else if ( prec_bits > 2048) then
     prec_bits = 2048
   endif
+  dec_prec = floor(prec_bits*log10(2.0))
 
   if ( .not. quiet_output ) then
     write(*,'(A)') "bfbs version "//trim(version)
-    write(*,'(A)') "Fortran compiler: "//trim(compiler_version())
+    write(*,'(A)') "Info: Fortran compiler: "//trim(compiler_version())
   endif
 
   if (debug_output) then
     write(*,'(A)') "DEBUG: compile time options: "//trim(compiler_options())
   endif
-  print '("Using ",i4," bits of calculation precision and ",i3," digits output precision.")',prec_bits, digits
+  print '("Info: Using ",i4," bits of calculation precision, which is about ",i3," decimal digits.")',prec_bits,dec_prec
+  print '("Info: Using ",i3," decimal digits in print output.")',digits
 
   !------------------------------------
   ! Output help information if required
@@ -226,6 +229,9 @@ program bfbs
      write(*,*) "Cannot open file: ", trim(fname)
      stop
   end if
+
+  print '("")'
+  write(*,'(A)') "Processing file: "//trim(fname)
 
   !----------------------------
   ! Count rows and columns
@@ -328,34 +334,59 @@ program bfbs
      call mpfr_real_init(mean,prec_bits)
      tmp_n = mk_mpfr_real_from_int(nrows,prec_bits)
      call mpfr_div(mean,sum,tmp_n)
-     call mpfr_real_clear(tmp_n)
 
      if (debug_output) then
        write(*,*) "DEBUG: mean   : ", trim(mpfr_real_to_string(mean, digits))
      endif
 
-     ! Variance
+     ! Variance Calculations
+     call mpfr_real_init(sumxsum,prec_bits)
+     call mpfr_real_set_str(sumxsum,'0.0')
+
      call mpfr_real_init(var,prec_bits)
      call mpfr_real_set_str(var,'0.0')
+     call mpfr_real_init(std,prec_bits)
+     call mpfr_real_set_str(std,'0.0')
+
+     call mpfr_real_init(pop_v,prec_bits)
+     call mpfr_real_set_str(pop_v,'0.0')
+     call mpfr_real_init(pop_s,prec_bits)
+     call mpfr_real_set_str(pop_s,'0.0')
+
      do i=1,nrows
         call mpfr_real_init(tmp,prec_bits)
+        call mpfr_real_set_str(tmp,'0.0')
         call mpfr_sub(tmp,data(i,j),mean)
         call mpfr_mul(tmp,tmp,tmp)
-        call mpfr_add(var,tmp,var)
+        call mpfr_add(sumxsum,tmp,sumxsum)
         call mpfr_real_clear(tmp)
      end do
-     tmp_n = mk_mpfr_real_from_int(nrows-1,prec_bits)
-     call mpfr_div(var,var,tmp_n)
-     call mpfr_real_clear(tmp_n)
 
-     tmp_n = mk_mpfr_real_from_int(nrows,prec_bits)
-
-     ! Standard deviation
-     call mpfr_real_init(std,prec_bits)
-     call mpfr_sqrt(std, var)
+     ! Calc Sample Variance if nrows greater than 1
+     if (nrows>1) then
+         tmp = mk_mpfr_real_from_int(nrows-1,prec_bits)
+         call mpfr_div(var,sumxsum,tmp)
+         call mpfr_sqrt(std, var)
+         call mpfr_real_clear(tmp)
+     endif
 
      if (debug_output) then
-       write(*,*) "DEBUG: std    : ", trim(mpfr_real_to_string(std, digits))
+       write(*,*) "DEBUG: sumxsum : ", trim(mpfr_real_to_string(sumxsum, digits))
+       write(*,*) "DEBUG: var     : ", trim(mpfr_real_to_string(var, digits))
+       write(*,*) "DEBUG: std     : ", trim(mpfr_real_to_string(std, digits))
+     endif
+
+     ! Calc Population Variance if nrows greater than 0
+     if (nrows>0) then
+         tmp = mk_mpfr_real_from_int(nrows,prec_bits)
+         call mpfr_div(pop_v,sumxsum,tmp)
+         call mpfr_sqrt(pop_s, pop_v)
+         call mpfr_real_clear(tmp)
+     endif
+
+     if (debug_output) then
+       write(*,*) "DEBUG: pop_v   : ", trim(mpfr_real_to_string(pop_v, digits))
+       write(*,*) "DEBUG: pop_s   : ", trim(mpfr_real_to_string(pop_s, digits))
      endif
 
      ! Median
@@ -389,15 +420,18 @@ program bfbs
      ! Print Stats for current column
      ! write(*,'(A)',advance='no') "Column "//trim(col_label)//": "
      write(*,'(A)') "Column "//trim(col_label)//": "
-     write(*,*) " count  : ", trim(mpfr_real_to_string(tmp_n, digits))
-     write(*,*) " min    : ", trim(mpfr_real_to_string(minv, digits))
-     write(*,*) " mean   : ", trim(mpfr_real_to_string(mean, digits))
-     write(*,*) " median : ", trim(mpfr_real_to_string(median, digits))
-     write(*,*) " max    : ", trim(mpfr_real_to_string(maxv, digits))
-     write(*,*) " range  : ", trim(mpfr_real_to_string(range, digits))
-     write(*,*) " sum    : ", trim(mpfr_real_to_string(sum, digits))
-     write(*,*) " var    : ", trim(mpfr_real_to_string(var, digits))
-     write(*,*) " std    : ", trim(mpfr_real_to_string(std, digits))
+     write(*,*) " Count          : ", trim(mpfr_real_to_string(tmp_n, digits))
+     write(*,*) " Minimum        : ", trim(mpfr_real_to_string(minv, digits))
+     write(*,*) " Mean           : ", trim(mpfr_real_to_string(mean, digits))
+     write(*,*) " Median         : ", trim(mpfr_real_to_string(median, digits))
+     write(*,*) " Maximum        : ", trim(mpfr_real_to_string(maxv, digits))
+     write(*,*) " Range          : ", trim(mpfr_real_to_string(range, digits))
+     write(*,*) " Sum            : ", trim(mpfr_real_to_string(sum, digits))
+     write(*,*) " Variance (s*s) : ", trim(mpfr_real_to_string(var, digits))
+     write(*,*) " Std. Dev. (s)  : ", trim(mpfr_real_to_string(std, digits))
+     write(*,*) " Pop. Variance  : ", trim(mpfr_real_to_string(pop_v, digits))
+     write(*,*) " Pop. Std. Dev. : ", trim(mpfr_real_to_string(pop_s, digits))
+     print '("")'
 
      ! Clear
      call mpfr_real_clear(tmp_n)
@@ -409,6 +443,8 @@ program bfbs
      call mpfr_real_clear(sum)
      call mpfr_real_clear(var)
      call mpfr_real_clear(std)
+     call mpfr_real_clear(pop_v)
+     call mpfr_real_clear(pop_s)
   end do
 
   if ( .not. quiet_output ) then

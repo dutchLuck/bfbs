@@ -7,6 +7,8 @@
 // numbers and calculates basic statistics for each column (including sum,
 // average, variance and standard deviation) and outputs the results.
 //
+
+//
 // The exit code for a successful execution is 0
 //  1 is the exit code if the user failed to supply file names on the command line
 //  2 is the exit code if the requested output file could not be created
@@ -16,6 +18,8 @@
 //  bit 5 (i.e. 32) is set in the exit code if any error occurred while reading data
 //  bit 6 (i.e. 64) is set in the exit code if any invalid data value(s) were encountered
 //  bit 7 (i.e. 128) is set in the exit code if any column had no valid data
+//
+
 //
 // This code is the results of the following ChatGPT prompts; -
 //  1. Please write a golang program that reads one or more
@@ -157,7 +161,7 @@ func main() {
 		// Write CSV header
 		csvWriter.Write([]string{
 			"File", "Column", "Count", "Min", "Mean", "Median", "Max", "Range", "Sum", "Variance", "StdDev",
-			"VarianceN", "StdDevN",
+			"VarianceN", "StdDevN", "Skewness", "ExcessKurtosis",
 		})
 	}
 

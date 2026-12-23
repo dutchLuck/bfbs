@@ -1,7 +1,7 @@
 //
 // B F B S . G O
 //
-// bfbs.go last edited on Mon Nov 17 10:20:33 2025 as v0.0.10 by O.H.
+// bfbs.go last edited on Wed Dec 23 10:48:33 2026 as v0.0.11 by O.H.
 //
 // This script reads one or more CSV files, containing one or more columns of
 // numbers and calculates basic statistics for each column (including sum,
@@ -52,16 +52,12 @@
 //  digits being used.
 //
 
-// Note that the math/big package does not provide functions for
-// skewness and kurtosis so these are calculated using float64
-// approximations which may be less accurate for very large or
-// very small numbers.
-
 // This code has been tested on Windows 10 with Go 1.25.0 and
 // appears to work correctly. It also builds and appears to work
 // correctly with Go 1.25.0 on MacOS Sequoia/Tahoe. It should work on
-// any platform that supports Go and the math/big package.
+// any platform that supports Go and the math/big package.``
 
+// v0.0.11 2026-12-23 Removed float64 approximations for skewness and kurtosis.
 // v0.0.10 2026-03-29 Changed output labels to use σ² and σ symbols.
 //                    changed -output_digits to -print_digits option.
 // v0.0.9 2025-11-15 -quiet now suppresses elapsed time output. Added some exit error codes.
@@ -75,7 +71,6 @@ import (
 	"encoding/csv"
 	"flag"
 	"fmt"
-	"math"
 	"math/big"
 	"os"
 	"runtime"
@@ -86,7 +81,7 @@ import (
 
 const (
 	programName    = "bfbs"
-	programVersion = "v0.0.10"
+	programVersion = "v0.0.11"
 )
 
 type ColumnStats struct {
@@ -104,8 +99,6 @@ type ColumnStats struct {
 	Range    *big.Float
 	SkewBig  *big.Float
 	KurtBig  *big.Float
-	Skew     float64
-	Kurtosis float64
 }
 
 func main() {
@@ -164,7 +157,7 @@ func main() {
 		// Write CSV header
 		csvWriter.Write([]string{
 			"File", "Column", "Count", "Min", "Mean", "Median", "Max", "Range", "Sum", "Variance", "StdDev",
-			"VarianceN", "StdDevN", "Skew", "Kurtosis",
+			"VarianceN", "StdDevN",
 		})
 	}
 
@@ -335,16 +328,6 @@ func main() {
 				stats.Median = newFloatWithPrec(*precisionFlag).Quo(sum, big.NewFloat(2))
 			}
 
-			// Skewness and Kurtosis (using float64 approximation)
-			floatVals := make([]float64, len(stats.Values))
-			for i, v := range stats.Values {
-				f64, _ := v.Float64()
-				floatVals[i] = f64
-			}
-
-			stats.Skew = calcSkewness(floatVals)
-			stats.Kurtosis = calcKurtosis(floatVals)
-
 			// Determine output format for big.Float numbers
 			var format byte
 			if *scientificFlag {
@@ -368,8 +351,6 @@ func main() {
 			fmt.Printf("  Std. Dev. (σ) : %s\n", stats.StdDevN.Text(format, *outputDigits))
 			fmt.Printf("  Skewness      : %s\n", stats.SkewBig.Text(format, *outputDigits))
 			fmt.Printf("  Excess Kurtosis: %s\n", stats.KurtBig.Text(format, *outputDigits))
-			fmt.Printf("  f64 Skew      : %.6f\n", stats.Skew)
-			fmt.Printf("  f64 Kurt      : %.6f\n", stats.Kurtosis)
 			fmt.Println()
 
 			// Output results to CSV if requested
@@ -388,8 +369,8 @@ func main() {
 					stats.StdDev.Text(format, *outputDigits),
 					stats.VarN.Text(format, *outputDigits),
 					stats.StdDevN.Text(format, *outputDigits),
-					fmt.Sprintf("%.6f", stats.Skew),
-					fmt.Sprintf("%.6f", stats.Kurtosis),
+					stats.SkewBig.Text(format, *outputDigits),
+					stats.KurtBig.Text(format, *outputDigits),
 				})
 			}
 		}
@@ -428,49 +409,4 @@ func isCommentOrBlank(record []string) bool {
 		}
 	}
 	return true
-}
-
-func calcSkewness(data []float64) float64 {
-	n := float64(len(data))
-	if n < 3 {
-		return 0
-	}
-	mean := mean(data)
-	std := stddev(data)
-	var skew float64
-	for _, x := range data {
-		skew += math.Pow((x-mean)/std, 3)
-	}
-	return skew * (n / ((n - 1) * (n - 2)))
-}
-
-func calcKurtosis(data []float64) float64 {
-	n := float64(len(data))
-	if n < 4 {
-		return 0
-	}
-	mean := mean(data)
-	std := stddev(data)
-	var kurt float64
-	for _, x := range data {
-		kurt += math.Pow((x-mean)/std, 4)
-	}
-	return (kurt * (n * (n + 1)) / ((n - 1) * (n - 2) * (n - 3))) - (3*(n-1)*(n-1))/((n-2)*(n-3))
-}
-
-func mean(data []float64) float64 {
-	sum := 0.0
-	for _, x := range data {
-		sum += x
-	}
-	return sum / float64(len(data))
-}
-
-func stddev(data []float64) float64 {
-	m := mean(data)
-	var sum float64
-	for _, x := range data {
-		sum += (x - m) * (x - m)
-	}
-	return math.Sqrt(sum / float64(len(data)-1))
 }

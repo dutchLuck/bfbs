@@ -1,7 +1,7 @@
 //
 // B F B S . S W I F T
 //
-// bfbs.swift last edited on Sun Apr  5 21:20:26 2026 as 0v2
+// bfbs.swift last edited on Sun Dec 25 15:20:26 2026 as 0v4
 //
 // Arbitrary Precision Basic Statistics for one or more
 // files of one or more CSV columns. This version uses
@@ -21,6 +21,7 @@
 // "sudo apt install libmpfr-dev libgmp-dev". The C header files and libraries must be accessible to
 // the Swift compiler.
 
+// 0v4 (2026-12-25) - Attempted to speed up the code.
 // 0v3 (2026-04-05) - Attempted to speed up the autocorrelation calculation.
 // 0v2 (2026-04-05) - Added -P & -p options and print out for mantissa bits conversion to approx decimal places.
 // 0v1 (2026-03-18) - Initial version: Only known to compile and run on Apple Silicon MacOS.
@@ -41,7 +42,7 @@ import CMPFR
 
 
 let PROGRAM_NAME = "bfbs_swift"
-let PROGRAM_VERSION = "0v3 (2026-04-05)"
+let PROGRAM_VERSION = "0v4 (2026-12-25)"
 
 
 struct Options {
@@ -189,15 +190,11 @@ func computeStats(column: [MPFRFloat], name: String, digits: Int32) {
     let sorted = column.sorted()
 
     let sum = MPFRFloat()
-    let minVal = MPFRFloat(copy: column[0])
-    let maxVal = MPFRFloat(copy: column[0])
+    let minVal = MPFRFloat(copy: sorted[0])	//first sorted value should be lowest value
+    let maxVal = MPFRFloat(copy: sorted[n-1])	//last sorted value should be highest value
 
     for v in column {
-
         sum.add(v)
-
-        if v < minVal { minVal.set(v) }
-        if v > maxVal { maxVal.set(v) }
     }
 
     let mean = MPFRFloat(copy: sum)
@@ -233,22 +230,20 @@ func computeStats(column: [MPFRFloat], name: String, digits: Int32) {
     // --- Autocorrelation r(1) ---
 
     let numerator = MPFRFloat()
+    let autocorr: MPFRFloat
 
     // denominator = sum((x - mean)^2)
     // numerator = sum((xi - mean)*(xi+1 - mean))
-    if column.count > 1 {
-        for i in 0..<(column.count - 1) {
+    if n > 1 {
+        for i in 0..<(n - 1) {
             let a = column[i] - mean
             let b = column[i + 1] - mean
             let prod = a * b
             numerator.add(prod)
         }
-    }
 
-    // r(1) = numerator / denominator
-    let autocorr: MPFRFloat
-    if column.count > 1 {
-    // check denominator != 0
+    	// r(1) = numerator / denominator
+        // check denominator != 0
         if denominator == MPFRFloat("0") {
             autocorr = MPFRFloat("0")
         } else {

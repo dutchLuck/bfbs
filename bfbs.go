@@ -1,7 +1,7 @@
 //
 // B F B S . G O
 //
-// bfbs.go last edited on Wed Dec 23 10:48:33 2026 as v0.0.11 by O.H.
+// bfbs.go last edited on Wed Dec 25 23:04:33 2026 as v0.0.12 by O.H.
 //
 // This script reads one or more CSV files, containing one or more columns of
 // numbers and calculates basic statistics for each column (including sum,
@@ -61,6 +61,7 @@
 // correctly with Go 1.25.0 on MacOS Sequoia/Tahoe. It should work on
 // any platform that supports Go and the math/big package.``
 
+// v0.0.12 2026-12-25 Changed skewness and kurtosis calculations.
 // v0.0.11 2026-12-23 Removed float64 approximations for skewness and kurtosis.
 // v0.0.10 2026-03-29 Changed output labels to use σ² and σ symbols.
 //                    changed -output_digits to -print_digits option.
@@ -85,24 +86,24 @@ import (
 
 const (
 	programName    = "bfbs"
-	programVersion = "v0.0.11"
+	programVersion = "v0.0.12"
 )
 
 type ColumnStats struct {
-	Header   string
-	Values   []*big.Float
-	Sum      *big.Float
-	Mean     *big.Float
-	Var      *big.Float
-	StdDev   *big.Float
-	VarN     *big.Float
-	StdDevN  *big.Float
-	Min      *big.Float
-	Max      *big.Float
-	Median   *big.Float
-	Range    *big.Float
-	SkewBig  *big.Float
-	KurtBig  *big.Float
+	Header  string
+	Values  []*big.Float
+	Sum     *big.Float
+	Mean    *big.Float
+	Var     *big.Float
+	StdDev  *big.Float
+	VarN    *big.Float
+	StdDevN *big.Float
+	Min     *big.Float
+	Max     *big.Float
+	Median  *big.Float
+	Range   *big.Float
+	SkewBig *big.Float
+	KurtBig *big.Float
 }
 
 func main() {
@@ -297,19 +298,38 @@ func main() {
 				stats.Var.SetFloat64(0)
 				stats.StdDev.SetFloat64(0)
 				stats.SkewBig.SetFloat64(0)
+				stats.KurtBig.SetFloat64(0)
 			} else {
 				nMinus1 := newFloatWithPrec(*precisionFlag).Sub(n, big.NewFloat(1))
 				stats.Var.Quo(sumSquares, nMinus1)
 				stats.StdDev.Sqrt(stats.Var)
 				stats.VarN.Quo(sumSquares, n)
 				stats.StdDevN.Sqrt(stats.VarN)
-				stats.SkewBig.Quo(sumCubes, n)
-				stats.SkewBig.Quo(stats.SkewBig, stats.VarN)
-				stats.SkewBig.Quo(stats.SkewBig, stats.StdDevN)
-				stats.KurtBig.Quo(sum4thPowers, n)
-				stats.KurtBig.Quo(stats.KurtBig, stats.VarN)
-				stats.KurtBig.Quo(stats.KurtBig, stats.VarN)
-				stats.KurtBig.Sub(stats.KurtBig, big.NewFloat(3)) // Excess kurtosis
+				if len(stats.Values) <= 2 {
+					stats.SkewBig.SetFloat64(0)
+				} else {
+					skewDenominator := newFloatWithPrec(*precisionFlag).Mul(stats.Var, stats.StdDev)
+					skewDenominator.Mul(skewDenominator, nMinus1)
+					nMinus2 := newFloatWithPrec(*precisionFlag).Sub(nMinus1, big.NewFloat(1))
+					skewDenominator.Mul(skewDenominator, nMinus2)
+					stats.SkewBig.Mul(sumCubes, n)
+					stats.SkewBig.Quo(stats.SkewBig, skewDenominator)
+					if len(stats.Values) <= 3 {
+						stats.KurtBig.SetFloat64(0)
+					} else {
+						kurtNumerator := newFloatWithPrec(*precisionFlag).Mul(sum4thPowers, n)
+						nPlus1 := newFloatWithPrec(*precisionFlag).Add(n, big.NewFloat(1))
+						kurtNumerator.Mul(kurtNumerator, nPlus1)
+						kurtDenominator := newFloatWithPrec(*precisionFlag).Mul(sumSquares, sumSquares)
+						stats.KurtBig.Quo(kurtNumerator, kurtDenominator)
+						kurtNumerator2 := newFloatWithPrec(*precisionFlag).Mul(nMinus1, big.NewFloat(3))
+						stats.KurtBig.Sub(stats.KurtBig, kurtNumerator2)
+						stats.KurtBig.Mul(stats.KurtBig, nMinus1)
+						nMinus3 := newFloatWithPrec(*precisionFlag).Sub(nMinus2, big.NewFloat(1))
+						kurtDenominator2 := newFloatWithPrec(*precisionFlag).Mul(nMinus2, nMinus3)
+						stats.KurtBig.Quo(stats.KurtBig, kurtDenominator2)
+					}
+				}
 			}
 
 			// Sort values for median, min, max

@@ -57,7 +57,8 @@ echo "" >> $OP_FILE_NAME
 #
 # Release target with optimization and stripped binary
 echo "release: clean" >> $OP_FILE_NAME
-echo -e "\t$COMPILER $OPTIONS $SRC1 $SRC2 $DIR3/${OBJ3} $RELEASE_LNK_OPTIONS -o $TRGT" >> $OP_FILE_NAME
+echo -e "\tcc -c $DIR3/${SRC3} -O2 -fPIE -o $DIR3/${OBJ3}" >> $OP_FILE_NAME
+echo -e "\t$COMPILER $OPTIONS -O $SRC1 $SRC2 $DIR3/${OBJ3} $RELEASE_LNK_OPTIONS -o $TRGT" >> $OP_FILE_NAME
 echo -e "\tstrip $TRGT" >> $OP_FILE_NAME
 echo "" >> $OP_FILE_NAME
 #

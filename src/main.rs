@@ -1,7 +1,7 @@
 //
 // B F B S . R S
 //
-// main.rs last edited on Wed Apr  1 21:59:04 2026 as v0.1.9
+// main.rs last edited on Fri Dec 25 23:07:04 2026 as v0.1.11 by O.H.
 //
 // This ChatGPT code appears to calculate test cases correctly
 // However cargo did not successfully compile the needed 
@@ -14,7 +14,7 @@
 // requires Cargo.toml as follows; -
 // [package]
 // name = "bfbs"
-// version = "0.1.10"
+// version = "0.1.11"
 // edition = "2024"
 //
 // [dependencies]
@@ -36,6 +36,7 @@
 //
 
 //
+// v0.1.11 Added skewness and kurtosis to output
 // v0.1.10 Added population variance (σ²) and population standard deviation (σ) to output
 // v0.1.9 AI fix for output column order, and added some comments to code
 // v0.1.8 suppress time output with --quiet option
@@ -116,7 +117,10 @@ struct ColumnStats {
     max: Float,
     min: Float,
     values: Vec<Float>,
-    sum_sq_diff: Option<Float>,  // New field to cache sum of differences squared
+    sum_sq_diff: Option<Float>,  // Cache sum of differences squared
+    std_dev: Option<Float>,  // Cache standard deviation
+    sum_cube_diff: Option<Float>,  // Cache sum of differences cubed
+    sum_quad_diff: Option<Float>,  // Cache sum of differences to the fourth power
 }
 
 impl ColumnStats {
@@ -128,6 +132,9 @@ impl ColumnStats {
             min: Float::with_val(precision, 0),
             values: Vec::new(),
             sum_sq_diff: None,  // Initialize as None
+            std_dev: None,  // Initialize as None
+            sum_cube_diff: None,  // Initialize as None
+            sum_quad_diff: None,  // Initialize as None
         }
     }
 
@@ -192,6 +199,40 @@ impl ColumnStats {
         self.sum_sq_diff.as_ref().unwrap().clone()
     }
 
+    fn sum_of_differences_cubed(&mut self, precision: u32) -> Float {
+        if self.sum_cube_diff.is_none() {
+            if self.count == 0 {
+                self.sum_cube_diff = Some(Float::with_val(precision, 0));
+            } else {
+                let mean = self.mean(precision);
+                let mut sum_cube_diff = Float::with_val(precision, 0);
+                for v in &self.values {
+                    let diff = Float::with_val(precision, v - &mean);
+                    sum_cube_diff += &diff.clone() * diff.square();
+                }
+                self.sum_cube_diff = Some(sum_cube_diff);
+            }
+        }
+        self.sum_cube_diff.as_ref().unwrap().clone()
+    }
+
+    fn sum_of_differences_quartic(&mut self, precision: u32) -> Float {
+        if self.sum_quad_diff.is_none() {
+            if self.count == 0 {
+                self.sum_quad_diff = Some(Float::with_val(precision, 0));
+            } else {
+                let mean = self.mean(precision);
+                let mut sum_quad_diff = Float::with_val(precision, 0);
+                for v in &self.values {
+                    let diff = Float::with_val(precision, v - &mean);
+                    sum_quad_diff += &diff.clone().square() * diff.square();
+                }
+                self.sum_quad_diff = Some(sum_quad_diff);
+            }
+        }
+        self.sum_quad_diff.as_ref().unwrap().clone()
+    }
+
     fn variance(&mut self, precision: u32) -> Float {
         self.sum_of_differences_squared(precision) / Float::with_val(precision, self.count - 1)
     }
@@ -201,11 +242,44 @@ impl ColumnStats {
     }
 
     fn stddev(&mut self, precision: u32) -> Float {
-        self.variance(precision).sqrt()
+        if self.std_dev.is_none() {
+            self.std_dev = Some(self.variance(precision).sqrt());
+        }
+        self.std_dev.as_ref().unwrap().clone()
     }
 
     fn population_stddev(&mut self, precision: u32) -> Float {
         self.population_variance(precision).sqrt()
+    }
+
+    fn kurtosis(&mut self, precision: u32) -> Float {
+        let n = Float::with_val(precision, self.count);
+        let sum_quad_diff = self.sum_of_differences_quartic(precision);
+        let sum_sq_diff = self.sum_of_differences_squared(precision);
+
+        if self.count < 4 {
+            return Float::with_val(precision, 0); // Not enough data for kurtosis
+        }
+
+        let numerator = n.clone() * (n.clone() + 1) * sum_quad_diff / sum_sq_diff.square();
+        let numerator2 = numerator - Float::with_val(precision, 3) * (n.clone() - 1);
+        let excess_kurtosis = numerator2 * (n.clone() - 1) / ((n.clone() - 2) * (n.clone() - 3));
+ 
+        excess_kurtosis
+    }
+
+    fn skewness(&mut self, precision: u32) -> Float {
+        let n = Float::with_val(precision, self.count);
+        let sum_cube_diff = self.sum_of_differences_cubed(precision);
+
+        if self.count < 3 {
+            return Float::with_val(precision, 0); // Not enough data for skewness
+        }
+
+        let numerator = n.clone() * sum_cube_diff;
+        let denominator = (n.clone() - 1) * (n.clone() - 2) * self.stddev(precision) * self.stddev(precision) * self.stddev(precision); // stddev^3
+
+        numerator / denominator
     }
 
     /// Compute the median of all values
@@ -357,9 +431,16 @@ fn main() {
         args.digits,
         if args.scientific { "scientific" } else { "decimal" }
     );
+    if args.skip_lines > 0 {
+        println!(
+            "Info: Skipping {} lines at the start of each file.",
+            args.skip_lines
+        );
+    }
+    println!();     // Add blank line for better readability
 
     for file in args.files.iter() {
-        println!("\nProcessing file: {:?}", file);
+        println!("Processing file: {:?}", file);
 
         match process_file(
             file,
@@ -384,6 +465,9 @@ fn main() {
                         println!("  Std. Dev. (s) : {}", format_float(&data.stddev(args.precision), args.scientific, args.digits));
                         println!("  Variance (σ²) : {}", format_float(&data.population_variance(args.precision), args.scientific, args.digits));
                         println!("  Std. Dev. (σ) : {}", format_float(&data.population_stddev(args.precision), args.scientific, args.digits));
+                        println!("  Skewness      : {}", format_float(&data.skewness(args.precision), args.scientific, args.digits));
+                        println!("  Kurtosis      : {}", format_float(&data.kurtosis(args.precision), args.scientific, args.digits));
+                        println!();     // Add blank line for better readability between columns
                     }
                 }
             }

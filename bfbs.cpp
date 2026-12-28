@@ -3,7 +3,7 @@
 //
 // Big Float Basic Statistics
 //
-// bfbs.cpp last updated on Sun Sep 20 20:18:05 2026 by O.H. as 0v9
+// bfbs.cpp last updated on Mon Dec 28 22:51:52 2026 by O.H. as 0v10
 //
 
 //
@@ -60,6 +60,7 @@
 //
 
 //
+// 0v10 Added biased skewness and biased excess kurtosis value outputs.
 // 0v9 Realign count output Calculate deviation
 // 0v8 Calculate and output population variance and population standard deviation
 //     in addition to sample variance and sample standard deviation.
@@ -85,7 +86,7 @@
 using namespace std;
 
 #define PROGRAM_NAME __FILE__
-#define PROGRAM_VERSION "0v9"
+#define PROGRAM_VERSION "0v10"
 
 // RAII Wrapper for mpfr_t
 class MpfrFloat {
@@ -130,6 +131,8 @@ struct Options {
     vector<string> files;
 };
 
+// MARK: - parseArgs()
+
 Options parseArgs(int argc, char* argv[]) {
     Options opts;
     for (int i = 1; i < argc; ++i) {
@@ -167,6 +170,8 @@ Options parseArgs(int argc, char* argv[]) {
     return opts;
 }
 
+// MARK: - printBanner()
+
 void printBanner(const Options& opts) {
     if( ! opts.quiet ) {
         cout << PROGRAM_NAME << " version " << PROGRAM_VERSION << endl;
@@ -181,6 +186,8 @@ void printBanner(const Options& opts) {
     cout << "Info: Rounding mode: MPFR_RNDN (round to nearest)" << endl;
     cout << endl;
 }
+
+// MARK: - readCSV()
 
 int readCSV(const string& filename, vector<vector<MpfrFloat>>& columns, vector<string>& headers, bool hasHeader, int precision) {
     ifstream file(filename);
@@ -236,12 +243,18 @@ vector<MpfrFloat> sortColumn(const vector<MpfrFloat>& col) {
     return sorted;
 }
 
+// MARK: - computeStats()
+
 void computeStats(const vector<MpfrFloat>& col, int precision, int base, int digits, const string& name) {
     size_t n = col.size();
     if (n == 0) return;
 
-    mpfr_t sum, mean, minVal, maxVal, range, var, stddev, pvar, pstddev, temp, diff, median;
-    mpfr_inits2(precision, sum, mean, minVal, maxVal, range, var, stddev, pvar, pstddev, temp, diff, median, (mpfr_ptr) nullptr);
+    mpfr_t sum, mean, minVal, maxVal, range, median;
+    mpfr_inits2(precision, sum, mean, minVal, maxVal, range, median, (mpfr_ptr) nullptr);
+    mpfr_t sum_diff_sqd, sum_diff_cubed, sum_diff_quad;
+    mpfr_inits2(precision, sum_diff_sqd, sum_diff_cubed, sum_diff_quad, (mpfr_ptr) nullptr);
+    mpfr_t var, stddev, pvar, pstddev, skew, kurt, temp, diff;
+    mpfr_inits2(precision, var, stddev, pvar, pstddev, skew, kurt, temp, diff, (mpfr_ptr) nullptr);
 
     mpfr_set(sum, col[0].value, MPFR_RNDN);
     mpfr_set(minVal, col[0].value, MPFR_RNDN);
@@ -257,23 +270,64 @@ void computeStats(const vector<MpfrFloat>& col, int precision, int base, int dig
     mpfr_div(mean, sum, temp, MPFR_RNDN);       /* mean = sum / n */
     mpfr_sub(range, maxVal, minVal, MPFR_RNDN); /* range = max - min */
 
-    // Sample variance
-    mpfr_set_zero(var, 1);
+    // Calculate moments, including higher order moments for skewness and kurtosis
+    mpfr_set_zero(sum_diff_sqd, 1);
+    mpfr_set_zero(sum_diff_cubed, 1);
+    mpfr_set_zero(sum_diff_quad, 1);
     for (const auto& val : col) {
         mpfr_sub(diff, val.value, mean, MPFR_RNDN);     /* diff = val - mean */
-        mpfr_mul(diff, diff, diff, MPFR_RNDN);          /* diff squared */
-        mpfr_add(var, var, diff, MPFR_RNDN);            /* totalize the diff squared values */
-    }
-    if (n > 0) {
-        mpfr_div(pvar, var, temp, MPFR_RNDN);   /* population variance = total diff squared / n */
-    }
-    if (n > 1) {
-        mpfr_set_ui(temp, n - 1, MPFR_RNDN);
-        mpfr_div(var, var, temp, MPFR_RNDN);    /* sample variance = total diff squared / (n - 1) */
+        mpfr_mul(temp, diff, diff, MPFR_RNDN);          /* diff squared */
+        mpfr_add(sum_diff_sqd, sum_diff_sqd, temp, MPFR_RNDN);    /* totalize the diff squared values */
+        mpfr_mul(temp, diff, temp, MPFR_RNDN);          /* diff cubed */
+        mpfr_add(sum_diff_cubed, sum_diff_cubed, temp, MPFR_RNDN);    /* totalize the diff cubed values */
+        mpfr_mul(temp, diff, temp, MPFR_RNDN);          /* diff to the fourth power */
+        mpfr_add(sum_diff_quad, sum_diff_quad, temp, MPFR_RNDN);    /* totalize the diff to the fourth power values */
     }
 
-    mpfr_sqrt(stddev, var, MPFR_RNDN);
+    // Calculate population variance and population standard deviation
+    mpfr_set_zero(pvar, 1);
+    if (n > 0) {
+        mpfr_set_ui(temp, n, MPFR_RNDN);
+        mpfr_div(pvar, sum_diff_sqd, temp, MPFR_RNDN);   /* population variance = total diff squared / n */
+    }
     mpfr_sqrt(pstddev, pvar, MPFR_RNDN);
+
+    // Calculate sample variance and sample standard deviation
+    mpfr_set_zero(var, 1);
+    if (n > 1) {
+        mpfr_set_ui(temp, n - 1, MPFR_RNDN);
+        mpfr_div(var, sum_diff_sqd, temp, MPFR_RNDN);    /* sample variance = total diff squared / (n - 1) */
+    }
+    mpfr_sqrt(stddev, var, MPFR_RNDN);
+
+    // Calculate sample skewness
+    /* biased skewness = (n * total diff cubed) / (total diff squared)^(3/2) */
+    mpfr_set_zero(skew, 1);
+    if (n > 2) {
+        /* (n * total diff cubed) */
+        mpfr_set_ui(temp, n, MPFR_RNDN);
+        mpfr_mul(skew, sum_diff_cubed, temp, MPFR_RNDN);
+        /* (total diff squared)^(3/2) */
+        mpfr_sqrt(temp, sum_diff_sqd, MPFR_RNDN);
+        mpfr_mul(temp, sum_diff_sqd, temp, MPFR_RNDN);
+        /* (n * total diff cubed) / (total diff squared)^(3/2) */
+        mpfr_div(skew, skew, temp, MPFR_RNDN);
+    }
+
+    // Calculate sample excess kurtosis
+    /* Excess biased kurtosis = -3 + (n * total diff to the fourth power) / (total diff squared)² */
+    mpfr_set_zero(kurt, 1);
+    if (n > 3) {
+        /* (n * total diff to the fourth power) */
+        mpfr_set_ui(temp, n, MPFR_RNDN);
+        mpfr_mul(kurt, sum_diff_quad, temp, MPFR_RNDN);
+        /* (total diff squared)² */
+        mpfr_mul(temp, sum_diff_sqd, sum_diff_sqd, MPFR_RNDN);
+        /* (n * total diff to the fourth power) / (total diff squared)² */
+        mpfr_div(kurt, kurt, temp, MPFR_RNDN);
+        mpfr_set_ui(temp, 3, MPFR_RNDN);
+        mpfr_sub(kurt, kurt, temp, MPFR_RNDN);
+    }
 
     // Median
     vector<MpfrFloat> sorted = sortColumn(col);
@@ -298,10 +352,14 @@ void computeStats(const vector<MpfrFloat>& col, int precision, int base, int dig
     cout << "  Std. Dev. (s) : "; mpfr_out_str(stdout, base, digits, stddev, MPFR_RNDN); cout << endl;
     cout << "  Variance (σ²) : "; mpfr_out_str(stdout, base, digits, pvar, MPFR_RNDN); cout << endl;
     cout << "  Std. Dev. (σ) : "; mpfr_out_str(stdout, base, digits, pstddev, MPFR_RNDN); cout << endl;
+    cout << "  Biased Skewness : "; mpfr_out_str(stdout, base, digits, skew, MPFR_RNDN); cout << endl;
+    cout << "  Biased Excess Kurtosis : "; mpfr_out_str(stdout, base, digits, kurt, MPFR_RNDN); cout << endl;
     cout << endl;
 
-    mpfr_clears(sum, mean, minVal, maxVal, range, var, stddev, pvar, pstddev, temp, diff, median, (mpfr_ptr) nullptr);
+    mpfr_clears(sum, mean, minVal, maxVal, range, var, stddev, pvar, pstddev, skew, kurt, temp, diff, median, (mpfr_ptr) nullptr);
 }
+
+// MARK: - main()
 
 int main(int argc, char* argv[]) {
     int time_ok;

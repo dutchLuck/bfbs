@@ -1,7 +1,7 @@
 //
 // B F B S . S W I F T
 //
-// bfbs.swift last edited on Sun Dec 25 15:20:26 2026 as 0v4
+// bfbs.swift last edited on Wed Dec 30 00:07:36 2026 as 0v5
 //
 // Arbitrary Precision Basic Statistics for one or more
 // files of one or more CSV columns. This version uses
@@ -21,6 +21,7 @@
 // "sudo apt install libmpfr-dev libgmp-dev". The C header files and libraries must be accessible to
 // the Swift compiler.
 
+// 0v5 (2026-12-29) - Added mid-range, skewness and kurtosis calculations.
 // 0v4 (2026-12-25) - Attempted to speed up the code.
 // 0v3 (2026-04-05) - Attempted to speed up the autocorrelation calculation.
 // 0v2 (2026-04-05) - Added -P & -p options and print out for mantissa bits conversion to approx decimal places.
@@ -42,7 +43,7 @@ import CMPFR
 
 
 let PROGRAM_NAME = "bfbs_swift"
-let PROGRAM_VERSION = "0v4 (2026-12-25)"
+let PROGRAM_VERSION = "0v5 (2026-12-30)"
 
 
 struct Options {
@@ -189,9 +190,11 @@ func computeStats(column: [MPFRFloat], name: String, digits: Int32) {
 
     let sorted = column.sorted()
 
-    let sum = MPFRFloat()
     let minVal = MPFRFloat(copy: sorted[0])	//first sorted value should be lowest value
     let maxVal = MPFRFloat(copy: sorted[n-1])	//last sorted value should be highest value
+    let range = maxVal - minVal
+    let mid_range = (maxVal + minVal) / MPFRFloat("2")
+    let sum = MPFRFloat()
 
     for v in column {
         sum.add(v)
@@ -200,28 +203,44 @@ func computeStats(column: [MPFRFloat], name: String, digits: Int32) {
     let mean = MPFRFloat(copy: sum)
     mean.divideByUInt(UInt(n))
 
-    let range = maxVal - minVal
+    // Compute variance, standard deviation, autocorrelation, skewness, and kurtosis
 
-    // variance
-
-    let variance = MPFRFloat()
+    let sum_diff_sqd = MPFRFloat()
+    let sum_diff_cubed = MPFRFloat()
+    let sum_diff_quad = MPFRFloat()
 
     for v in column {
 
         let diff = v - mean
         let sq = diff * diff
-        variance.add(sq)
+        sum_diff_sqd.add(sq)
+        let cubed = sq * diff
+        sum_diff_cubed.add(cubed)
+        let quad = cubed * diff
+        sum_diff_quad.add(quad)
     }
 
-    let pVariance = MPFRFloat(copy: variance)
-    let denominator = MPFRFloat(copy: variance) // used for denominator in autocorrelation calculation
-
-    if n > 1 {
-        variance.divideByUInt(UInt(n-1))
-    }
+    let variance = MPFRFloat(copy: sum_diff_sqd)
+    let pVariance = MPFRFloat(copy: sum_diff_sqd)
+    let denominator = MPFRFloat(copy: sum_diff_sqd) // used for denominator in autocorrelation calculation
+    var skewness = MPFRFloat(copy: sum_diff_cubed)
+    var excessKurtosis = MPFRFloat(copy: sum_diff_quad)
 
     if n > 0 {
         pVariance.divideByUInt(UInt(n))
+    }
+
+    if pVariance > MPFRFloat("0") {
+        skewness.divideByUInt(UInt(n))
+        skewness = skewness / (pVariance.sqrt() * pVariance)
+
+        excessKurtosis.divideByUInt(UInt(n))
+        excessKurtosis = excessKurtosis / (pVariance * pVariance)
+        excessKurtosis = excessKurtosis - MPFRFloat("3") // excess kurtosis = kurtosis - 3
+    }
+
+    if n > 1 {
+        variance.divideByUInt(UInt(n-1))    // sample variance with Bessel's correction
     }
 
     let stddev = variance.sqrt()
@@ -266,14 +285,17 @@ func computeStats(column: [MPFRFloat], name: String, digits: Int32) {
     print("  Minimum       :", minVal.toString(digits: digits))
     print("  Mean          :", mean.toString(digits: digits))
     print("  Median        :", median.toString(digits: digits))
+    print("  Mid-Range     :", mid_range.toString(digits: digits))
     print("  Maximum       :", maxVal.toString(digits: digits))
     print("  Range         :", range.toString(digits: digits))
     print("  Sum           :", sum.toString(digits: digits))
     print("  Variance (s\u{00B2}) :", variance.toString(digits: digits))
-    print("  Std.Dev. (s)  :", stddev.toString(digits: digits))
+    print("  Std. Dev. (s) :", stddev.toString(digits: digits))
     print("  Autocorr r(1) :", autocorr.toString(digits: digits))
     print("  Variance (\u{03C3}\u{00B2}) :", pVariance.toString(digits: digits))
-    print("  Std.Dev. (\u{03C3})  :", pStddev.toString(digits: digits))
+    print("  Std. Dev. (\u{03C3}) :", pStddev.toString(digits: digits))
+    print("  Biased Skewness :", skewness.toString(digits: digits))
+    print("  Biased Excess Kurtosis :", excessKurtosis.toString(digits: digits))
     print()
 }
 

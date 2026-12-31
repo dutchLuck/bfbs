@@ -1,7 +1,7 @@
 //
 // B F B S . R S
 //
-// main.rs last edited on Fri Dec 25 23:07:04 2026 as v0.1.11 by O.H.
+// main.rs last edited on Thu Dec 31 22:42:03 2026 as v0.1.12 by O.H.
 //
 // This ChatGPT code appears to calculate test cases correctly
 // However cargo did not successfully compile the needed 
@@ -14,7 +14,7 @@
 // requires Cargo.toml as follows; -
 // [package]
 // name = "bfbs"
-// version = "0.1.11"
+// version = "0.1.12"
 // edition = "2024"
 //
 // [dependencies]
@@ -36,7 +36,8 @@
 //
 
 //
-// v0.1.11 Added skewness and kurtosis to output
+// v0.1.12 Added mid-range to output
+// v0.1.11 Added skewness (Y1) and excess kurtosis (Y2) to output
 // v0.1.10 Added population variance (σ²) and population standard deviation (σ) to output
 // v0.1.9 AI fix for output column order, and added some comments to code
 // v0.1.8 suppress time output with --quiet option
@@ -65,6 +66,7 @@ const DEFAULT_DIGITS: usize = 64;
 pub const MAIN_NAME: &'static str = env!("CARGO_PKG_NAME");
 pub const MAIN_VERSION: &'static str = env!("CARGO_PKG_VERSION");
 
+// MARK: - Command-line arguments
 /// Command-line arguments
 #[derive(Parser, Debug)]
 #[command(name = "bfbs:")]
@@ -117,11 +119,13 @@ struct ColumnStats {
     max: Float,
     min: Float,
     values: Vec<Float>,
-    sum_sq_diff: Option<Float>,  // Cache sum of differences squared
-    std_dev: Option<Float>,  // Cache standard deviation
-    sum_cube_diff: Option<Float>,  // Cache sum of differences cubed
-    sum_quad_diff: Option<Float>,  // Cache sum of differences to the fourth power
+    sum_sq_diff: Option<Float>,     // Cache sum of differences squared
+    std_dev: Option<Float>,         // Cache standard deviation
+    sum_cube_diff: Option<Float>,   // Cache sum of differences cubed
+    sum_quad_diff: Option<Float>,   // Cache sum of differences to the fourth power
 }
+
+// MARK: - ColumnStats implementation
 
 impl ColumnStats {
     fn new(precision: u32) -> Self {
@@ -173,6 +177,10 @@ impl ColumnStats {
 
     fn range(&self, _precision: u32) -> Float {
         &self.max - self.min.clone()
+    }
+
+    fn mid_range(&self, _precision: u32) -> Float {
+        (&self.max + self.min.clone()) / Float::with_val(_precision, 2)
     }
 
     fn mean(&self, precision: u32) -> Float {
@@ -311,6 +319,8 @@ fn format_float(value: &Float, scientific: bool, digits: usize) -> String {
     }
 }
 
+// MARK: - Process CSV file
+
 fn process_file(
     path: &PathBuf,
     precision: u32,
@@ -409,6 +419,8 @@ fn process_file(
     Ok((headers, stats))
 }
 
+// MARK: - Main function
+
 fn main() {
     // Record the start time
     let start = Instant::now();
@@ -458,6 +470,7 @@ fn main() {
                         println!("  Minimum       : {}", format_float(&data.minimum(args.precision), args.scientific, args.digits));
                         println!("  Mean          : {}", format_float(&data.mean(args.precision), args.scientific, args.digits));
                         println!("  Median        : {}", format_float(&data.median(args.precision), args.scientific, args.digits));
+                        println!("  Mid-Range     : {}", format_float(&data.mid_range(args.precision), args.scientific, args.digits));
                         println!("  Maximum       : {}", format_float(&data.maximum(args.precision), args.scientific, args.digits));
                         println!("  Range         : {}", format_float(&data.range(args.precision), args.scientific, args.digits));
                         println!("  Sum           : {}", format_float(&data.sum(args.precision), args.scientific, args.digits));
@@ -465,8 +478,8 @@ fn main() {
                         println!("  Std. Dev. (s) : {}", format_float(&data.stddev(args.precision), args.scientific, args.digits));
                         println!("  Variance (σ²) : {}", format_float(&data.population_variance(args.precision), args.scientific, args.digits));
                         println!("  Std. Dev. (σ) : {}", format_float(&data.population_stddev(args.precision), args.scientific, args.digits));
-                        println!("  Skewness      : {}", format_float(&data.skewness(args.precision), args.scientific, args.digits));
-                        println!("  Kurtosis      : {}", format_float(&data.kurtosis(args.precision), args.scientific, args.digits));
+                        println!("  Skewness (G1) : {}", format_float(&data.skewness(args.precision), args.scientific, args.digits));
+                        println!("  Excess Kurtosis (G2) : {}", format_float(&data.kurtosis(args.precision), args.scientific, args.digits));
                         println!();     // Add blank line for better readability between columns
                     }
                 }

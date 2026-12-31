@@ -1,7 +1,7 @@
 //
 // B F B S . G O
 //
-// bfbs.go last edited on Wed Dec 25 23:04:33 2026 as v0.0.12 by O.H.
+// bfbs.go last edited on Wed Dec 25 23:04:33 2026 as v0.0.13 by O.H.
 //
 // This script reads one or more CSV files, containing one or more columns of
 // numbers and calculates basic statistics for each column (including sum,
@@ -61,7 +61,8 @@
 // correctly with Go 1.25.0 on MacOS Sequoia/Tahoe. It should work on
 // any platform that supports Go and the math/big package.``
 
-// v0.0.12 2026-12-25 Changed skewness and kurtosis calculations.
+// v0.0.13 2026-12-31 Added mid-range to output
+// v0.0.12 2026-12-25 Changed skewness (G1) and excess kurtosis (G2) calculations.
 // v0.0.11 2026-12-23 Removed float64 approximations for skewness and kurtosis.
 // v0.0.10 2026-03-29 Changed output labels to use σ² and σ symbols.
 //                    changed -output_digits to -print_digits option.
@@ -86,25 +87,28 @@ import (
 
 const (
 	programName    = "bfbs"
-	programVersion = "v0.0.12"
+	programVersion = "v0.0.13"
 )
 
 type ColumnStats struct {
-	Header  string
-	Values  []*big.Float
-	Sum     *big.Float
-	Mean    *big.Float
-	Var     *big.Float
-	StdDev  *big.Float
-	VarN    *big.Float
-	StdDevN *big.Float
-	Min     *big.Float
-	Max     *big.Float
-	Median  *big.Float
-	Range   *big.Float
-	SkewBig *big.Float
-	KurtBig *big.Float
+	Header   string
+	Values   []*big.Float
+	Sum      *big.Float
+	Mean     *big.Float
+	Var      *big.Float
+	StdDev   *big.Float
+	VarN     *big.Float
+	StdDevN  *big.Float
+	Min      *big.Float
+	Max      *big.Float
+	MidRange *big.Float
+	Median   *big.Float
+	Range    *big.Float
+	SkewBig  *big.Float
+	KurtBig  *big.Float
 }
+
+// MARK: Main function
 
 func main() {
 	// capture start time for later use to calc elapsed execution time
@@ -161,7 +165,7 @@ func main() {
 
 		// Write CSV header
 		csvWriter.Write([]string{
-			"File", "Column", "Count", "Min", "Mean", "Median", "Max", "Range", "Sum", "Variance", "StdDev",
+			"File", "Column", "Count", "Min", "Mean", "Median", "Mid-Range", "Max", "Range", "Sum", "Variance", "StdDev",
 			"VarianceN", "StdDevN", "Skewness", "ExcessKurtosis",
 		})
 	}
@@ -250,17 +254,20 @@ func main() {
 						header = strings.TrimSpace(headers[i])
 					}
 					columns[i] = &ColumnStats{
-						Header:  header,
-						Min:     newFloatWithPrec(*precisionFlag),
-						Mean:    newFloatWithPrec(*precisionFlag),
-						Max:     newFloatWithPrec(*precisionFlag),
-						Sum:     newFloatWithPrec(*precisionFlag),
-						Var:     newFloatWithPrec(*precisionFlag),
-						StdDev:  newFloatWithPrec(*precisionFlag),
-						VarN:    newFloatWithPrec(*precisionFlag),
-						StdDevN: newFloatWithPrec(*precisionFlag),
-						SkewBig: newFloatWithPrec(*precisionFlag),
-						KurtBig: newFloatWithPrec(*precisionFlag),
+						Header:   header,
+						Min:      newFloatWithPrec(*precisionFlag),
+						Mean:     newFloatWithPrec(*precisionFlag),
+						Median:   newFloatWithPrec(*precisionFlag),
+						MidRange: newFloatWithPrec(*precisionFlag),
+						Max:      newFloatWithPrec(*precisionFlag),
+						Range:    newFloatWithPrec(*precisionFlag),
+						Sum:      newFloatWithPrec(*precisionFlag),
+						Var:      newFloatWithPrec(*precisionFlag),
+						StdDev:   newFloatWithPrec(*precisionFlag),
+						VarN:     newFloatWithPrec(*precisionFlag),
+						StdDevN:  newFloatWithPrec(*precisionFlag),
+						SkewBig:  newFloatWithPrec(*precisionFlag),
+						KurtBig:  newFloatWithPrec(*precisionFlag),
 					}
 				}
 
@@ -342,6 +349,7 @@ func main() {
 			stats.Min = sorted[0]
 			stats.Max = sorted[len(sorted)-1]
 			stats.Range = newFloatWithPrec(*precisionFlag).Sub(stats.Max, stats.Min)
+			stats.MidRange = newFloatWithPrec(*precisionFlag).Quo(newFloatWithPrec(*precisionFlag).Add(stats.Min, stats.Max), big.NewFloat(2))
 
 			// Median
 			mid := len(sorted) / 2
@@ -363,18 +371,19 @@ func main() {
 			// Output results to stdout
 			fmt.Printf("%s:\n", stats.Header)
 			fmt.Printf("  Count         : %s\n", n.Text('g', -1))
-			fmt.Printf("  Min           : %s\n", stats.Min.Text(format, *outputDigits))
+			fmt.Printf("  Minimum       : %s\n", stats.Min.Text(format, *outputDigits))
 			fmt.Printf("  Mean          : %s\n", stats.Mean.Text(format, *outputDigits))
 			fmt.Printf("  Median        : %s\n", stats.Median.Text(format, *outputDigits))
-			fmt.Printf("  Max           : %s\n", stats.Max.Text(format, *outputDigits))
+			fmt.Printf("  Mid-Range     : %s\n", stats.MidRange.Text(format, *outputDigits))
+			fmt.Printf("  Maximum       : %s\n", stats.Max.Text(format, *outputDigits))
 			fmt.Printf("  Range         : %s\n", stats.Range.Text(format, *outputDigits))
 			fmt.Printf("  Sum           : %s\n", stats.Sum.Text(format, *outputDigits))
 			fmt.Printf("  Variance (s²) : %s\n", stats.Var.Text(format, *outputDigits))
 			fmt.Printf("  Std. Dev. (s) : %s\n", stats.StdDev.Text(format, *outputDigits))
 			fmt.Printf("  Variance (σ²) : %s\n", stats.VarN.Text(format, *outputDigits))
 			fmt.Printf("  Std. Dev. (σ) : %s\n", stats.StdDevN.Text(format, *outputDigits))
-			fmt.Printf("  Skewness      : %s\n", stats.SkewBig.Text(format, *outputDigits))
-			fmt.Printf("  Excess Kurtosis: %s\n", stats.KurtBig.Text(format, *outputDigits))
+			fmt.Printf("  Skewness (G1) : %s\n", stats.SkewBig.Text(format, *outputDigits))
+			fmt.Printf("  Excess Kurtosis (G2) : %s\n", stats.KurtBig.Text(format, *outputDigits))
 			fmt.Println()
 
 			// Output results to CSV if requested
@@ -386,6 +395,7 @@ func main() {
 					stats.Min.Text(format, *outputDigits),
 					stats.Mean.Text(format, *outputDigits),
 					stats.Median.Text(format, *outputDigits),
+					stats.MidRange.Text(format, *outputDigits),
 					stats.Max.Text(format, *outputDigits),
 					stats.Range.Text(format, *outputDigits),
 					stats.Sum.Text(format, *outputDigits),

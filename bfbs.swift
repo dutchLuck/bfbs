@@ -1,7 +1,7 @@
 //
 // B F B S . S W I F T
 //
-// bfbs.swift last edited on Wed Dec 30 00:07:36 2026 as 0v5
+// bfbs.swift last edited on Thu Dec 31 23:34:11 2026 as 0v6 by O.F.H
 //
 // Arbitrary Precision Basic Statistics for one or more
 // files of one or more CSV columns. This version uses
@@ -21,7 +21,8 @@
 // "sudo apt install libmpfr-dev libgmp-dev". The C header files and libraries must be accessible to
 // the Swift compiler.
 
-// 0v5 (2026-12-29) - Added mid-range, skewness and kurtosis calculations.
+// 0v6 (2026-12-31) - Added (γ₁) to skewness and (γ₂) to excess kurtosis output.
+// 0v5 (2026-12-29) - Added mid-range, skewness (γ₁) and excess kurtosis (γ₂) calculations.
 // 0v4 (2026-12-25) - Attempted to speed up the code.
 // 0v3 (2026-04-05) - Attempted to speed up the autocorrelation calculation.
 // 0v2 (2026-04-05) - Added -P & -p options and print out for mantissa bits conversion to approx decimal places.
@@ -43,7 +44,7 @@ import CMPFR
 
 
 let PROGRAM_NAME = "bfbs_swift"
-let PROGRAM_VERSION = "0v5 (2026-12-30)"
+let PROGRAM_VERSION = "0v6 (2026-12-31)"
 
 
 struct Options {
@@ -294,8 +295,8 @@ func computeStats(column: [MPFRFloat], name: String, digits: Int32) {
     print("  Autocorr r(1) :", autocorr.toString(digits: digits))
     print("  Variance (\u{03C3}\u{00B2}) :", pVariance.toString(digits: digits))
     print("  Std. Dev. (\u{03C3}) :", pStddev.toString(digits: digits))
-    print("  Biased Skewness :", skewness.toString(digits: digits))
-    print("  Biased Excess Kurtosis :", excessKurtosis.toString(digits: digits))
+    print("  Biased Skewness (\u{03B3}\u{2081}) :", skewness.toString(digits: digits))
+    print("  Biased Excess Kurtosis (\u{03B3}\u{2082}) :", excessKurtosis.toString(digits: digits))
     print()
 }
 

@@ -3,7 +3,7 @@
 //
 // Big Float Basic Statistics
 //
-// bfbs.cpp last updated on Mon Dec 28 22:51:52 2026 by O.H. as 0v10
+// bfbs.cpp last updated on Thu Dec 31 23:48:35 2026 by O.H. as 0v11
 //
 
 //
@@ -60,6 +60,7 @@
 //
 
 //
+// 0v11 Added mid-range to output.
 // 0v10 Added biased skewness and biased excess kurtosis value outputs.
 // 0v9 Realign count output Calculate deviation
 // 0v8 Calculate and output population variance and population standard deviation
@@ -86,7 +87,7 @@
 using namespace std;
 
 #define PROGRAM_NAME __FILE__
-#define PROGRAM_VERSION "0v10"
+#define PROGRAM_VERSION "0v11"
 
 // RAII Wrapper for mpfr_t
 class MpfrFloat {
@@ -249,8 +250,8 @@ void computeStats(const vector<MpfrFloat>& col, int precision, int base, int dig
     size_t n = col.size();
     if (n == 0) return;
 
-    mpfr_t sum, mean, minVal, maxVal, range, median;
-    mpfr_inits2(precision, sum, mean, minVal, maxVal, range, median, (mpfr_ptr) nullptr);
+    mpfr_t sum, mean, minVal, maxVal, range, median, midRange;
+    mpfr_inits2(precision, sum, mean, minVal, maxVal, range, median, midRange, (mpfr_ptr) nullptr);
     mpfr_t sum_diff_sqd, sum_diff_cubed, sum_diff_quad;
     mpfr_inits2(precision, sum_diff_sqd, sum_diff_cubed, sum_diff_quad, (mpfr_ptr) nullptr);
     mpfr_t var, stddev, pvar, pstddev, skew, kurt, temp, diff;
@@ -269,6 +270,8 @@ void computeStats(const vector<MpfrFloat>& col, int precision, int base, int dig
     mpfr_set_ui(temp, n, MPFR_RNDN);
     mpfr_div(mean, sum, temp, MPFR_RNDN);       /* mean = sum / n */
     mpfr_sub(range, maxVal, minVal, MPFR_RNDN); /* range = max - min */
+    mpfr_add(midRange, maxVal, minVal, MPFR_RNDN);
+    mpfr_div_ui(midRange, midRange, 2, MPFR_RNDN); /* mid-range = (max + min) / 2 */
 
     // Calculate moments, including higher order moments for skewness and kurtosis
     mpfr_set_zero(sum_diff_sqd, 1);
@@ -300,7 +303,7 @@ void computeStats(const vector<MpfrFloat>& col, int precision, int base, int dig
     }
     mpfr_sqrt(stddev, var, MPFR_RNDN);
 
-    // Calculate sample skewness
+    // Calculate (biased) skewness
     /* biased skewness = (n * total diff cubed) / (total diff squared)^(3/2) */
     mpfr_set_zero(skew, 1);
     if (n > 2) {
@@ -314,7 +317,7 @@ void computeStats(const vector<MpfrFloat>& col, int precision, int base, int dig
         mpfr_div(skew, skew, temp, MPFR_RNDN);
     }
 
-    // Calculate sample excess kurtosis
+    // Calculate (biased) excess kurtosis
     /* Excess biased kurtosis = -3 + (n * total diff to the fourth power) / (total diff squared)² */
     mpfr_set_zero(kurt, 1);
     if (n > 3) {
@@ -345,6 +348,7 @@ void computeStats(const vector<MpfrFloat>& col, int precision, int base, int dig
     cout << "  Minimum       : "; mpfr_out_str(stdout, base, digits, minVal, MPFR_RNDN); cout << endl;
     cout << "  Mean          : "; mpfr_out_str(stdout, base, digits, mean, MPFR_RNDN); cout << endl;
     cout << "  Median        : "; mpfr_out_str(stdout, base, digits, median, MPFR_RNDN); cout << endl;
+    cout << "  Mid-Range     : "; mpfr_out_str(stdout, base, digits, midRange, MPFR_RNDN); cout << endl;
     cout << "  Maximum       : "; mpfr_out_str(stdout, base, digits, maxVal, MPFR_RNDN); cout << endl;
     cout << "  Range         : "; mpfr_out_str(stdout, base, digits, range, MPFR_RNDN); cout << endl;
     cout << "  Sum           : "; mpfr_out_str(stdout, base, digits, sum, MPFR_RNDN); cout << endl;
@@ -352,8 +356,8 @@ void computeStats(const vector<MpfrFloat>& col, int precision, int base, int dig
     cout << "  Std. Dev. (s) : "; mpfr_out_str(stdout, base, digits, stddev, MPFR_RNDN); cout << endl;
     cout << "  Variance (σ²) : "; mpfr_out_str(stdout, base, digits, pvar, MPFR_RNDN); cout << endl;
     cout << "  Std. Dev. (σ) : "; mpfr_out_str(stdout, base, digits, pstddev, MPFR_RNDN); cout << endl;
-    cout << "  Biased Skewness : "; mpfr_out_str(stdout, base, digits, skew, MPFR_RNDN); cout << endl;
-    cout << "  Biased Excess Kurtosis : "; mpfr_out_str(stdout, base, digits, kurt, MPFR_RNDN); cout << endl;
+    cout << "  Biased Skewness (γ₁) : "; mpfr_out_str(stdout, base, digits, skew, MPFR_RNDN); cout << endl;
+    cout << "  Biased Excess Kurtosis (γ₂) : "; mpfr_out_str(stdout, base, digits, kurt, MPFR_RNDN); cout << endl;
     cout << endl;
 
     mpfr_clears(sum, mean, minVal, maxVal, range, var, stddev, pvar, pstddev, skew, kurt, temp, diff, median, (mpfr_ptr) nullptr);

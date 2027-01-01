@@ -1,7 +1,7 @@
 !
 ! B F B S . F 9 0
 !
-! bfbs.f90 last edited on Fri Dec 18 22:28:16 2026 as 0.0.4
+! bfbs.f90 last edited on Sat Jan  2 01:09:47 2027 as 0.0.5 by OFH
 !
 ! This code reads a CSV file containing rows of comma separated
 ! data and provides summary stats for each column of numbers.
@@ -69,6 +69,8 @@
 ! bfbs (fortran executable) time taken:  0.001 [sec]
 !
 
+! 0.0.5 Added biased skew and biased excess kurtosis.
+!       Removed unecessary statements in a couple of loops
 ! 0.0.4 Added output of Population Variance and Standard Deviation
 ! 0.0.3 Now runs on macOS as well as linux, but code no longer is all
 !       fortran as a c shim is required.
@@ -85,7 +87,7 @@ program bfbs
   use mpfr_mod
   implicit none
 
-  character(len=*), parameter :: version = "0.0.4"
+  character(len=*), parameter :: version = "0.0.5"
 
   integer :: i,j,ncols,nrows,prec_bits,dec_prec,digits,argc,arg_idx,ios,k_row_no
   real :: start_time, finish_time
@@ -96,7 +98,7 @@ program bfbs
 
   type(mpfr_real), allocatable :: data(:,:)
   type(mpfr_real) :: minv, mean, median, maxv, range, sum, sumxsum, var, std, pop_v, pop_s
-  type(mpfr_real) :: denom, tmp, tmp_n
+  type(mpfr_real) :: diff, denom, tmp, tmp_n, cube, quad, skew, kurt
   type(mpfr_real), allocatable :: colvals(:)
   character(len=128) :: col_label
 
@@ -305,16 +307,16 @@ program bfbs
      call mpfr_real_set(maxv,data(1,j))
 
      ! Sum, min, max
+     call mpfr_real_init(tmp,prec_bits)
      do i=1,nrows
-        call mpfr_real_init(tmp,prec_bits)
         call mpfr_real_set(tmp,data(i,j))
         call mpfr_add(sum,tmp,sum)
         call mpfr_real_init(colvals(i),prec_bits)
-        call mpfr_real_set(colvals(i),data(i,j))
+        call mpfr_real_set(colvals(i),tmp)
         if (mpfr_real_cmp(tmp,minv)<0) call mpfr_real_set(minv,tmp)
         if (mpfr_real_cmp(tmp,maxv)>0) call mpfr_real_set(maxv,tmp)
-        call mpfr_real_clear(tmp)
      end do
+     call mpfr_real_clear(tmp)
 
      if (debug_output) then
        write(*,*) "DEBUG: min    : ", trim(mpfr_real_to_string(minv, digits))
@@ -342,32 +344,32 @@ program bfbs
      ! Variance Calculations
      call mpfr_real_init(sumxsum,prec_bits)
      call mpfr_real_set_str(sumxsum,'0.0')
+     call mpfr_real_init(cube,prec_bits)
+     call mpfr_real_set_str(cube,'0.0')
+     call mpfr_real_init(quad,prec_bits)
+     call mpfr_real_set_str(quad,'0.0')
+     call mpfr_real_init(tmp,prec_bits)
+     call mpfr_real_init(diff,prec_bits)
+    do i=1,nrows
+        call mpfr_sub(diff,colvals(i),mean)
+        call mpfr_mul(tmp,diff,diff)
+        call mpfr_add(sumxsum,tmp,sumxsum)
+        call mpfr_mul(tmp,tmp,diff)
+        call mpfr_add(cube,tmp,cube)
+        call mpfr_mul(tmp,tmp,diff)
+        call mpfr_add(quad,tmp,quad)
+     end do
+     call mpfr_real_clear(tmp)
 
      call mpfr_real_init(var,prec_bits)
      call mpfr_real_set_str(var,'0.0')
      call mpfr_real_init(std,prec_bits)
      call mpfr_real_set_str(std,'0.0')
-
-     call mpfr_real_init(pop_v,prec_bits)
-     call mpfr_real_set_str(pop_v,'0.0')
-     call mpfr_real_init(pop_s,prec_bits)
-     call mpfr_real_set_str(pop_s,'0.0')
-
-     do i=1,nrows
-        call mpfr_real_init(tmp,prec_bits)
-        call mpfr_real_set_str(tmp,'0.0')
-        call mpfr_sub(tmp,data(i,j),mean)
-        call mpfr_mul(tmp,tmp,tmp)
-        call mpfr_add(sumxsum,tmp,sumxsum)
-        call mpfr_real_clear(tmp)
-     end do
-
      ! Calc Sample Variance if nrows greater than 1
      if (nrows>1) then
          tmp = mk_mpfr_real_from_int(nrows-1,prec_bits)
          call mpfr_div(var,sumxsum,tmp)
          call mpfr_sqrt(std, var)
-         call mpfr_real_clear(tmp)
      endif
 
      if (debug_output) then
@@ -376,17 +378,41 @@ program bfbs
        write(*,*) "DEBUG: std     : ", trim(mpfr_real_to_string(std, digits))
      endif
 
+     call mpfr_real_init(pop_v,prec_bits)
+     call mpfr_real_init(pop_s,prec_bits)
+
      ! Calc Population Variance if nrows greater than 0
      if (nrows>0) then
-         tmp = mk_mpfr_real_from_int(nrows,prec_bits)
-         call mpfr_div(pop_v,sumxsum,tmp)
+         call mpfr_div(pop_v,sumxsum,tmp_n)
          call mpfr_sqrt(pop_s, pop_v)
-         call mpfr_real_clear(tmp)
      endif
 
      if (debug_output) then
        write(*,*) "DEBUG: pop_v   : ", trim(mpfr_real_to_string(pop_v, digits))
        write(*,*) "DEBUG: pop_s   : ", trim(mpfr_real_to_string(pop_s, digits))
+     endif
+
+     call mpfr_real_init(denom, prec_bits)
+
+     call mpfr_real_init(kurt, prec_bits)
+     call mpfr_real_set_str(kurt,'0.0')
+     ! Calc Kurtosis if nrows greater than 1
+     if (nrows>2) then
+         call mpfr_mul(kurt,quad,tmp_n)
+         call mpfr_mul(denom,sumxsum,sumxsum)
+         call mpfr_div(kurt,kurt,denom)
+         call mpfr_real_set_str(tmp,'3.0')
+         call mpfr_sub(kurt,kurt,tmp)
+     endif
+
+     call mpfr_real_init(skew, prec_bits)
+     call mpfr_real_set_str(skew,'0.0')
+     ! Calc Skew if nrows greater than 1
+     if (nrows>1) then
+         call mpfr_mul(skew,cube,tmp_n)
+         call mpfr_sqrt(denom,sumxsum)
+         call mpfr_mul(denom,sumxsum,denom)
+         call mpfr_div(skew,skew,denom)
      endif
 
      ! Median
@@ -401,7 +427,6 @@ program bfbs
      else
         call mpfr_real_init(tmp, prec_bits)
         call mpfr_add(tmp, colvals(nrows/2), colvals(nrows/2+1))
-        call mpfr_real_init(denom, prec_bits)
         call mpfr_real_set_str(denom, "2.0")
         call mpfr_div(median, tmp, denom)
      end if
@@ -431,6 +456,8 @@ program bfbs
      write(*,*) " Std. Dev. (s)  : ", trim(mpfr_real_to_string(std, digits))
      write(*,*) " Pop. Variance  : ", trim(mpfr_real_to_string(pop_v, digits))
      write(*,*) " Pop. Std. Dev. : ", trim(mpfr_real_to_string(pop_s, digits))
+     write(*,*) " Biased Skew    : ", trim(mpfr_real_to_string(skew, digits))
+     write(*,*) " Biased Kurtosis: ", trim(mpfr_real_to_string(kurt, digits))
      print '("")'
 
      ! Clear
@@ -445,6 +472,10 @@ program bfbs
      call mpfr_real_clear(std)
      call mpfr_real_clear(pop_v)
      call mpfr_real_clear(pop_s)
+     call mpfr_real_clear(cube)
+     call mpfr_real_clear(skew)
+     call mpfr_real_clear(quad)
+     call mpfr_real_clear(kurt)
   end do
 
   if ( .not. quiet_output ) then

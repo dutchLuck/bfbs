@@ -1,7 +1,7 @@
 !
 ! B F B S . F 9 0
 !
-! bfbs.f90 last edited on Sat Jan  2 01:09:47 2027 as 0.0.5 by OFH
+! bfbs.f90 last edited on Sat Jan  2 22:04:14 2027 as 0.0.6 by OFH
 !
 ! This code reads a CSV file containing rows of comma separated
 ! data and provides summary stats for each column of numbers.
@@ -69,6 +69,7 @@
 ! bfbs (fortran executable) time taken:  0.001 [sec]
 !
 
+! 0.0.6 Added mid-range output.
 ! 0.0.5 Added biased skew and biased excess kurtosis.
 !       Removed unecessary statements in a couple of loops
 ! 0.0.4 Added output of Population Variance and Standard Deviation
@@ -87,7 +88,7 @@ program bfbs
   use mpfr_mod
   implicit none
 
-  character(len=*), parameter :: version = "0.0.5"
+  character(len=*), parameter :: version = "0.0.6"
 
   integer :: i,j,ncols,nrows,prec_bits,dec_prec,digits,argc,arg_idx,ios,k_row_no
   real :: start_time, finish_time
@@ -98,7 +99,7 @@ program bfbs
 
   type(mpfr_real), allocatable :: data(:,:)
   type(mpfr_real) :: minv, mean, median, maxv, range, sum, sumxsum, var, std, pop_v, pop_s
-  type(mpfr_real) :: diff, denom, tmp, tmp_n, cube, quad, skew, kurt
+  type(mpfr_real) :: diff, denom, tmp, tmp_n, cube, quad, skew, kurt, midRange
   type(mpfr_real), allocatable :: colvals(:)
   character(len=128) :: col_label
 
@@ -316,7 +317,7 @@ program bfbs
         if (mpfr_real_cmp(tmp,minv)<0) call mpfr_real_set(minv,tmp)
         if (mpfr_real_cmp(tmp,maxv)>0) call mpfr_real_set(maxv,tmp)
      end do
-     call mpfr_real_clear(tmp)
+!     call mpfr_real_clear(tmp)
 
      if (debug_output) then
        write(*,*) "DEBUG: min    : ", trim(mpfr_real_to_string(minv, digits))
@@ -331,6 +332,12 @@ program bfbs
      if (debug_output) then
        write(*,*) "DEBUG: range  : ", trim(mpfr_real_to_string(range, digits))
      endif
+
+     ! Middle of Range
+     call mpfr_real_init(midRange,prec_bits)
+     call mpfr_add(midRange,maxv,minv)
+     call mpfr_real_set_str(tmp,'0.5')
+     call mpfr_mul(midRange,tmp,midRange)
 
      ! Mean
      call mpfr_real_init(mean,prec_bits)
@@ -449,6 +456,7 @@ program bfbs
      write(*,*) " Minimum        : ", trim(mpfr_real_to_string(minv, digits))
      write(*,*) " Mean           : ", trim(mpfr_real_to_string(mean, digits))
      write(*,*) " Median         : ", trim(mpfr_real_to_string(median, digits))
+     write(*,*) " Mid-Range      : ", trim(mpfr_real_to_string(midRange, digits))
      write(*,*) " Maximum        : ", trim(mpfr_real_to_string(maxv, digits))
      write(*,*) " Range          : ", trim(mpfr_real_to_string(range, digits))
      write(*,*) " Sum            : ", trim(mpfr_real_to_string(sum, digits))
@@ -456,8 +464,8 @@ program bfbs
      write(*,*) " Std. Dev. (s)  : ", trim(mpfr_real_to_string(std, digits))
      write(*,*) " Pop. Variance  : ", trim(mpfr_real_to_string(pop_v, digits))
      write(*,*) " Pop. Std. Dev. : ", trim(mpfr_real_to_string(pop_s, digits))
-     write(*,*) " Biased Skew    : ", trim(mpfr_real_to_string(skew, digits))
-     write(*,*) " Biased Kurtosis: ", trim(mpfr_real_to_string(kurt, digits))
+     write(*,*) " Biased Skewness : ", trim(mpfr_real_to_string(skew, digits))
+     write(*,*) " Biased Excess Kurtosis : ", trim(mpfr_real_to_string(kurt, digits))
      print '("")'
 
      ! Clear
@@ -476,6 +484,7 @@ program bfbs
      call mpfr_real_clear(skew)
      call mpfr_real_clear(quad)
      call mpfr_real_clear(kurt)
+     call mpfr_real_clear(midRange)
   end do
 
   if ( .not. quiet_output ) then
